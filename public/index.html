@@ -1,0 +1,403 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>TerraPrint — Carbon Footprint Awareness Platform</title>
+  <meta name="description" content="Track, simulate, and mitigate your carbon footprint with TerraPrint. Discover your impact with real-time feedback and a living 3D world background.">
+  
+  <!-- Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Poppins:wght@300;400;600;700;800&display=swap" rel="stylesheet">
+  
+  <!-- CDNs -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js" defer></script>
+  <script src="https://www.gstatic.com/charts/loader.js"></script>
+  
+  <!-- Custom CSS -->
+  <link rel="stylesheet" href="style.css">
+  
+  <!-- Custom JS -->
+  <script src="script.js" defer></script>
+</head>
+<body>
+
+  <!-- DYNAMIC CLIMATE STATES BACKGROUND VIDEOS -->
+  <div class="video-container" aria-hidden="true">
+    <video id="video-healthy" class="bg-video active" autoplay muted loop playsinline>
+      <source src="https://assets.mixkit.co/videos/50847/50847-360.mp4" type="video/mp4">
+    </video>
+    <video id="video-warning" class="bg-video" autoplay muted loop playsinline>
+      <source src="https://assets.mixkit.co/videos/22728/22728-360.mp4" type="video/mp4">
+    </video>
+    <video id="video-critical" class="bg-video" autoplay muted loop playsinline>
+      <source src="https://assets.mixkit.co/videos/22729/22729-360.mp4" type="video/mp4">
+    </video>
+    <div class="video-overlay"></div>
+  </div>
+
+  <!-- THREE.JS CANVAS LAYER -->
+  <canvas id="three-canvas" aria-hidden="true"></canvas>
+
+  <!-- APP INTERFACE WRAPPER -->
+  <div class="app-wrapper">
+
+    <!-- GLOBAL NAVBAR -->
+    <header class="global-navbar">
+      <div class="nav-container">
+        <a href="#hero" class="nav-logo" aria-label="TerraPrint Home">
+          <svg class="logo-svg" viewBox="0 0 100 100" aria-hidden="true">
+            <circle cx="50" cy="50" r="45" fill="none" stroke="currentColor" stroke-width="1.5" />
+            <path d="M 10 35 Q 50 45 90 35" fill="none" stroke="currentColor" stroke-width="0.75" stroke-dasharray="2 2" opacity="0.6"/>
+            <path d="M 5 50 H 95" fill="none" stroke="currentColor" stroke-width="1" opacity="0.8"/>
+            <path d="M 10 65 Q 50 55 90 65" fill="none" stroke="currentColor" stroke-width="0.75" stroke-dasharray="2 2" opacity="0.6"/>
+            <path d="M 35 10 Q 45 50 35 90" fill="none" stroke="currentColor" stroke-width="0.75" stroke-dasharray="2 2" opacity="0.6"/>
+            <path d="M 50 5 V 95" fill="none" stroke="currentColor" stroke-width="1" opacity="0.8"/>
+            <path d="M 65 10 Q 55 50 65 90" fill="none" stroke="currentColor" stroke-width="0.75" stroke-dasharray="2 2" opacity="0.6"/>
+            <!-- Footprint shape nested -->
+            <ellipse cx="48" cy="62" rx="6" ry="8" fill="currentColor" />
+            <path d="M 43 48 C 41 42, 54 40, 55 46 C 55 52, 45 53, 43 48 Z" fill="currentColor" />
+            <path d="M 47 62 C 44 54, 42 53, 44 48" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" />
+            <circle cx="55" cy="34" r="3.2" fill="currentColor" />
+            <circle cx="49" cy="34" r="2.6" fill="currentColor" />
+            <circle cx="43" cy="36" r="2.2" fill="currentColor" />
+            <circle cx="38" cy="40" r="1.8" fill="currentColor" />
+            <circle cx="34" cy="45" r="1.4" fill="currentColor" />
+          </svg>
+          <span class="logo-text">TerraPrint</span>
+        </a>
+        <nav class="nav-links" aria-label="Main Navigation">
+          <a href="#calculator" class="nav-item">Calculator</a>
+          <a href="#simulator" class="nav-item">Simulator</a>
+          <a href="#dashboard" class="nav-item">Live Stats</a>
+          <a href="#gamification" class="nav-item">Achievements</a>
+          <a href="#profile-hub" class="nav-item">Profile Hub</a>
+        </nav>
+      </div>
+    </header>
+
+    <!-- MAIN SCROLL SNAP CONTAINER -->
+    <main class="scroll-container">
+
+      <!-- SECTION 1: HERO -->
+      <section id="hero" class="snap-section hero-section" aria-label="Hero Section">
+        <div class="hero-content">
+          <div class="hero-logo-box">
+            <svg class="hero-logo-svg" viewBox="0 0 100 100" aria-hidden="true">
+              <circle cx="50" cy="50" r="45" fill="none" stroke="currentColor" stroke-width="1.5" />
+              <path d="M 10 35 Q 50 45 90 35" fill="none" stroke="currentColor" stroke-width="0.75" stroke-dasharray="2 2" opacity="0.6"/>
+              <path d="M 5 50 H 95" fill="none" stroke="currentColor" stroke-width="1" opacity="0.8"/>
+              <path d="M 10 65 Q 50 55 90 65" fill="none" stroke="currentColor" stroke-width="0.75" stroke-dasharray="2 2" opacity="0.6"/>
+              <path d="M 35 10 Q 45 50 35 90" fill="none" stroke="currentColor" stroke-width="0.75" stroke-dasharray="2 2" opacity="0.6"/>
+              <path d="M 50 5 V 95" fill="none" stroke="currentColor" stroke-width="1" opacity="0.8"/>
+              <path d="M 65 10 Q 55 50 65 90" fill="none" stroke="currentColor" stroke-width="0.75" stroke-dasharray="2 2" opacity="0.6"/>
+              <ellipse cx="48" cy="62" rx="6" ry="8" fill="currentColor" />
+              <path d="M 43 48 C 41 42, 54 40, 55 46 C 55 52, 45 53, 43 48 Z" fill="currentColor" />
+              <path d="M 47 62 C 44 54, 42 53, 44 48" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" />
+              <circle cx="55" cy="34" r="3.2" fill="currentColor" />
+              <circle cx="49" cy="34" r="2.6" fill="currentColor" />
+              <circle cx="43" cy="36" r="2.2" fill="currentColor" />
+              <circle cx="38" cy="40" r="1.8" fill="currentColor" />
+              <circle cx="34" cy="45" r="1.4" fill="currentColor" />
+            </svg>
+          </div>
+          <h1 class="hero-title" id="hero-title-main" aria-label="TERRAPRINT">
+            <span style="--delay: 1">T</span><span style="--delay: 2">E</span><span style="--delay: 3">R</span><span style="--delay: 4">R</span><span style="--delay: 5">A</span><span style="--delay: 6">P</span><span style="--delay: 7">R</span><span style="--delay: 8">I</span><span style="--delay: 9">N</span><span style="--delay: 10">T</span>
+          </h1>
+          <p class="hero-subtitle">Every step leaves an ecological impression. Reveal yours, nudge habits, and secure our living world.</p>
+          <a href="#calculator" class="cta-button" aria-label="Start carbon calculation">Measure Your Print</a>
+        </div>
+        <div class="scroll-chevron" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="36" height="36" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="6 9 12 15 18 9"></polyline>
+          </svg>
+        </div>
+      </section>
+
+      <!-- SECTION 2: CARBON CALCULATOR -->
+      <section id="calculator" class="snap-section glass-section" aria-label="Carbon Calculator">
+        <div class="section-container">
+          <div class="section-header">
+            <h2>Carbon Calculator</h2>
+            <p>Adjust the sliders to estimate your monthly carbon footprint in kg CO₂ equivalent.</p>
+          </div>
+          
+          <div class="calculator-grid">
+            <div class="sliders-card glass-card">
+              <div class="input-group">
+                <div class="slider-header">
+                  <label id="label-diet" for="slider-diet">Dietary Impact</label>
+                  <span class="value-display"><span id="val-diet">150</span> kg</span>
+                </div>
+                <input type="range" id="slider-diet" min="0" max="300" value="150" aria-labelledby="label-diet">
+                <div class="slider-labels">
+                  <span>Plant-based</span>
+                  <span>Balanced</span>
+                  <span>Heavy Meat</span>
+                </div>
+              </div>
+
+              <div class="input-group">
+                <div class="slider-header">
+                  <label id="label-commute" for="slider-commute">Transportation & Commute</label>
+                  <span class="value-display"><span id="val-commute">250</span> kg</span>
+                </div>
+                <input type="range" id="slider-commute" min="0" max="500" value="250" aria-labelledby="label-commute">
+                <div class="slider-labels">
+                  <span>Transit/Active</span>
+                  <span>Hybrid/Carpool</span>
+                  <span>Solo Petrol SUV</span>
+                </div>
+              </div>
+
+              <div class="input-group">
+                <div class="slider-header">
+                  <label id="label-utilities" for="slider-utilities">Household Utilities</label>
+                  <span class="value-display"><span id="val-utilities">200</span> kg</span>
+                </div>
+                <input type="range" id="slider-utilities" min="0" max="400" value="200" aria-labelledby="label-utilities">
+                <div class="slider-labels">
+                  <span>Solar/Efficient</span>
+                  <span>Standard Grid</span>
+                  <span>High HVAC Usage</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="score-card glass-card">
+              <h3 class="score-label">Your Live Carbon Footprint</h3>
+              <div class="score-value-container">
+                <span id="total-score" class="score-number">600</span>
+                <span class="score-unit">kg CO₂ / mo</span>
+              </div>
+              <div id="climate-state-indicator" class="state-badge warning">
+                <span class="indicator-dot"></span>
+                <span id="climate-state-text">Warning State</span>
+              </div>
+              <p class="score-description">Your current lifestyle choices place you in a climate warning state. Explore the simulator below to learn how simple changes can lower your footprint.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- SECTION 3: DECISION SIMULATOR -->
+      <section id="simulator" class="snap-section glass-section" aria-label="Daily Decision Simulator">
+        <div class="section-container">
+          <div class="section-header">
+            <h2>Daily Decision Simulator</h2>
+            <p>Simulate dietary, transport, and household choices to immediately view sustainable alternatives.</p>
+          </div>
+
+          <div class="simulator-grid">
+            <div class="selectors-card glass-card">
+              <div class="select-group">
+                <label for="select-meal" id="lbl-select-meal">Daily Meal Choice</label>
+                <select id="select-meal" aria-labelledby="lbl-select-meal">
+                  <option value="beef">Beef Burger & Fries</option>
+                  <option value="pork">Pork Chop with Potatoes</option>
+                  <option value="chicken">Chicken Breast & Rice</option>
+                  <option value="veg" selected>Vegetarian Curry & Naan</option>
+                  <option value="vegan">Vegan Avocado Salad</option>
+                </select>
+              </div>
+
+              <div class="select-group">
+                <label for="select-commute" id="lbl-select-commute">Commute Method</label>
+                <select id="select-commute" aria-labelledby="lbl-select-commute">
+                  <option value="suv">Solo Drive (Large Petrol SUV)</option>
+                  <option value="hybrid" selected>Hybrid Carpool / Rideshare</option>
+                  <option value="train">Public Train / Metro</option>
+                  <option value="scooter">Electric Scooter</option>
+                  <option value="walk">Walking or Bicycle</option>
+                </select>
+              </div>
+
+              <div class="select-group">
+                <label for="select-utility" id="lbl-select-utility">Household Utility Habit</label>
+                <select id="select-utility" aria-labelledby="lbl-select-utility">
+                  <option value="high-hvac">High Heating & AC (Constant 20°C)</option>
+                  <option value="std-grid" selected>Standard Grid Mix (Moderate Settings)</option>
+                  <option value="smart-thermo">Smart Thermostat (Scheduled Eco Modes)</option>
+                  <option value="solar-led">LED Lighting & Solar Net-Metering</option>
+                  <option value="zero-waste">Zero-Waste & Energy-Sparing Routine</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="nudge-display-card glass-card">
+              <h3>Real-Time Eco-Nudges</h3>
+              <div id="nudge-cards-container" class="nudge-container">
+                <!-- Javascript populates cards here dynamically -->
+                <div class="nudge-card pulse-update">
+                  <span class="nudge-category">Meal Choice</span>
+                  <p class="nudge-text">Loading carbon comparison analytics...</p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- SECTION 4: LIVE DASHBOARD -->
+      <section id="dashboard" class="snap-section glass-section" aria-label="Impact Dashboard">
+        <div class="section-container">
+          <div class="section-header">
+            <h2>Live Environmental Analytics</h2>
+            <p>Visualize your carbon breakdown compared to averages and trace community-wide impact.</p>
+          </div>
+
+          <div class="dashboard-grid">
+            <div class="ticker-box glass-card full-width">
+              <span class="ticker-icon" aria-hidden="true">🌍</span>
+              <p class="ticker-text" id="mitigation-ticker">
+                Together, TerraPrint users have collectively mitigated <strong id="ticker-value">0</strong> kg of CO₂ emissions globally.
+              </p>
+            </div>
+
+            <div class="chart-card glass-card">
+              <h3>Category Carbon Breakdown</h3>
+              <div id="donut-chart-container" class="chart-container">
+                <!-- Google Donut Chart -->
+              </div>
+            </div>
+
+            <div class="chart-card glass-card">
+              <h3>Comparison vs National Benchmark</h3>
+              <div id="bar-chart-container" class="chart-container">
+                <!-- Google Bar Chart -->
+              </div>
+            </div>
+
+            <div class="grade-card glass-card">
+              <h3>Environmental Rating</h3>
+              <div class="grade-badge" id="grade-display">B</div>
+              <p class="grade-label">Letter Grade Assessment</p>
+              <div class="grade-scale">
+                <span>A+ (Ideal)</span>
+                <span>F (Critical)</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- SECTION 5: GAMIFICATION -->
+      <section id="gamification" class="snap-section glass-section" aria-label="Achievements & Badges">
+        <div class="section-container">
+          <div class="section-header">
+            <h2>Gamification & Achievements</h2>
+            <p>Build your carbon rating, advance through levels, and unlock environmental conservation badges.</p>
+          </div>
+
+          <div class="gamification-grid">
+            <div class="progress-card glass-card">
+              <h3>Tiers & Progression</h3>
+              <div class="progress-level-display">
+                <span class="progress-label">Current Tier:</span>
+                <strong id="current-tier-text">Eco Warrior</strong>
+              </div>
+              <div class="progress-bar-container">
+                <div id="tier-progress" class="progress-bar-fill" style="width: 50%;"></div>
+              </div>
+              <div class="progress-tiers">
+                <span>Dormant Seedling</span>
+                <span>Carbon Reducer</span>
+                <span>Eco Warrior</span>
+                <span>Forest Guardian</span>
+              </div>
+            </div>
+
+            <div class="badges-card glass-card">
+              <h3>Unlocked Badges</h3>
+              <div class="badges-container">
+                <div class="badge-item locked" id="badge-low-diet" tabindex="0">
+                  <div class="badge-icon">🥗</div>
+                  <div class="badge-name">Green Diner</div>
+                  <div class="badge-desc">Diet footprint &le; 100 kg</div>
+                </div>
+                <div class="badge-item locked" id="badge-eco-commute" tabindex="0">
+                  <div class="badge-icon">🚲</div>
+                  <div class="badge-name">Transit Champion</div>
+                  <div class="badge-desc">Commute footprint &le; 150 kg</div>
+                </div>
+                <div class="badge-item locked" id="badge-solar-power" tabindex="0">
+                  <div class="badge-icon">☀️</div>
+                  <div class="badge-name">Solar Vanguard</div>
+                  <div class="badge-desc">Utilities footprint &le; 120 kg</div>
+                </div>
+                <div class="badge-item locked" id="badge-earth-hero" tabindex="0">
+                  <div class="badge-icon">🌳</div>
+                  <div class="badge-name">Earth Hero</div>
+                  <div class="badge-desc">Total footprint &le; 350 kg</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- SECTION 6: PROFILE HUB -->
+      <section id="profile-hub" class="snap-section glass-section" aria-label="Profile Hub">
+        <div class="section-container">
+          <div class="section-header">
+            <h2>Profile Hub & Community Leaderboard</h2>
+            <p>Save your environmental profile snapshot securely to the cloud or load an existing dashboard.</p>
+          </div>
+
+          <div class="profile-grid">
+            <div class="profile-actions-card glass-card">
+              <h3>Session Data Sync</h3>
+              <div class="profile-status-box">
+                <p>Session Token:</p>
+                <code id="session-token-display">Generating new session...</code>
+              </div>
+              
+              <div class="profile-form">
+                <div class="profile-button-group">
+                  <button id="btn-save-profile" class="primary-button">Save Current Profile</button>
+                  <button id="btn-copy-token" class="secondary-button">Copy Token</button>
+                </div>
+                
+                <hr class="card-divider" />
+                
+                <div class="load-profile-group">
+                  <label for="input-session-token" id="lbl-session-token">Load Profile Token</label>
+                  <div class="input-with-button">
+                    <input type="text" id="input-session-token" placeholder="Paste your Session UUID" aria-labelledby="lbl-session-token">
+                    <button id="btn-load-profile" class="primary-button">Load</button>
+                  </div>
+                  <p id="profile-message" class="status-message" role="status" aria-live="polite"></p>
+                </div>
+              </div>
+            </div>
+
+            <div class="leaderboard-card glass-card">
+              <h3>Community Leaders (Lowest CO₂)</h3>
+              <div class="leaderboard-table-container">
+                <table class="leaderboard-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">Rank</th>
+                      <th scope="col">Eco Hero</th>
+                      <th scope="col">Monthly CO₂</th>
+                      <th scope="col">Level</th>
+                      <th scope="col">Badges</th>
+                    </tr>
+                  </thead>
+                  <tbody id="leaderboard-body">
+                    <tr>
+                      <td colspan="5" class="table-loading">Loading live leaderboard stats...</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+    </main>
+  </div>
+</body>
+</html>
