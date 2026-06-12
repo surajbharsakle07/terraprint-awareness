@@ -1,7 +1,8 @@
 /**
  * @file server.js
  * @description Node.js & Express server for TerraPrint Carbon Footprint Awareness Platform.
- * Features state preservation, global mitigation tracking, and leaderboard aggregation.
+ * Highly optimized with in-memory caching and batch disk flushes (every 60s or on shutdown)
+ * to eliminate disk I/O bottlenecks.
  */
 
 const express = require('express');
@@ -12,6 +13,10 @@ const crypto = require('crypto');
 const app = express();
 const PORT = process.env.PORT || 3000;
 const RECORDS_FILE = path.join(__dirname, 'data', 'records.json');
+
+// In-Memory Cache and Status Flags
+let recordsCache = [];
+let isDirty = false;
 
 // Middleware
 app.use(express.json());
@@ -29,7 +34,7 @@ app.use((req, res, next) => {
  * Helper function to read records safely from JSON file database
  * @returns {Array<Object>} List of user profiles
  */
-function readRecords() {
+function readRecordsFromDisk() {
   try {
     if (!fs.existsSync(RECORDS_FILE)) {
       // Ensure directory exists
@@ -50,17 +55,35 @@ function readRecords() {
  * @param {Array<Object>} records - List of user profiles to write
  * @returns {boolean} Success status
  */
-function writeRecords(records) {
+function writeRecordsToDisk(records) {
   try {
-    // Ensure directory exists
     fs.mkdirSync(path.dirname(RECORDS_FILE), { recursive: true });
     fs.writeFileSync(RECORDS_FILE, JSON.stringify(records, null, 2), 'utf8');
     return true;
   } catch (error) {
-    console.error('Error writing records file:', error);
+    console.error('Error writing records file to disk:', error);
     return false;
   }
 }
+
+/**
+ * Periodically or on shutdown, flushes the in-memory cache back to records.json
+ */
+function flushCacheToDisk() {
+  if (isDirty) {
+    console.log('Flushing in-memory records cache to disk...');
+    if (writeRecordsToDisk(recordsCache)) {
+      isDirty = false;
+      console.log('Cache successfully flushed.');
+    }
+  }
+}
+
+// Initialize In-Memory Cache on Server Startup
+recordsCache = readRecordsFromDisk();
+
+// Set up 60-second batch write interval
+const flushInterval = setInterval(flushCacheToDisk, 60000);
 
 /**
  * Helper function to calculate community-wide CO2 mitigation
@@ -78,7 +101,7 @@ function calculateGlobalMitigation(records) {
 
 /**
  * @api {post} /api/save-profile Save or Update User Profile
- * @apiDescription Saves a snapshot of user profile data and calculates global community mitigation.
+ * @apiDescription Saves a snapshot of user profile data in memory.
  */
 app.post('/api/save-profile', (req, res) => {
   try {
@@ -92,9 +115,7 @@ app.post('/api/save-profile', (req, res) => {
       });
     }
 
-    const records = readRecords();
     const activeSessionId = sessionId || crypto.randomUUID();
-
     const timestamp = new Date().toISOString();
     const newRecord = {
       sessionId: activeSessionId,
@@ -109,22 +130,18 @@ app.post('/api/save-profile', (req, res) => {
       timestamp
     };
 
-    // Find and update existing profile, or create new
-    const existingIndex = records.findIndex(r => r.sessionId === activeSessionId);
+    // Find and update existing profile in cache, or create new
+    const existingIndex = recordsCache.findIndex(r => r.sessionId === activeSessionId);
     if (existingIndex !== -1) {
-      records[existingIndex] = newRecord;
+      recordsCache[existingIndex] = newRecord;
     } else {
-      records.push(newRecord);
+      recordsCache.push(newRecord);
     }
 
-    if (!writeRecords(records)) {
-      return res.status(500).json({
-        error: 'Internal Server Error',
-        message: 'Could not save profile to storage.'
-      });
-    }
+    // Mark cache as dirty for interval batch write
+    isDirty = true;
 
-    const globalMitigated = calculateGlobalMitigation(records);
+    const globalMitigated = calculateGlobalMitigation(recordsCache);
 
     return res.status(200).json({
       success: true,
@@ -143,7 +160,7 @@ app.post('/api/save-profile', (req, res) => {
 
 /**
  * @api {get} /api/load-profile/:sessionId Load Specific User Profile
- * @apiDescription Retrieves user profile by session ID.
+ * @apiDescription Retrieves user profile by session ID from memory cache.
  */
 app.get('/api/load-profile/:sessionId', (req, res) => {
   try {
@@ -155,8 +172,7 @@ app.get('/api/load-profile/:sessionId', (req, res) => {
       });
     }
 
-    const records = readRecords();
-    const profile = records.find(r => r.sessionId === sessionId);
+    const profile = recordsCache.find(r => r.sessionId === sessionId);
 
     if (!profile) {
       return res.status(404).json({
@@ -165,7 +181,7 @@ app.get('/api/load-profile/:sessionId', (req, res) => {
       });
     }
 
-    const globalMitigated = calculateGlobalMitigation(records);
+    const globalMitigated = calculateGlobalMitigation(recordsCache);
 
     return res.status(200).json({
       success: true,
@@ -183,18 +199,15 @@ app.get('/api/load-profile/:sessionId', (req, res) => {
 
 /**
  * @api {get} /api/leaderboard Fetch Anonymized Top 10 Leaderboard
- * @apiDescription Fetches the top 10 profiles with the lowest scores and community-wide mitigation tracker.
+ * @apiDescription Fetches the top 10 profiles from cache.
  */
 app.get('/api/leaderboard', (req, res) => {
   try {
-    const records = readRecords();
-
     // Sort by lowest totalScore
-    const sorted = [...records].sort((a, b) => a.totalScore - b.totalScore);
+    const sorted = [...recordsCache].sort((a, b) => a.totalScore - b.totalScore);
 
     // Take top 10 and anonymize
     const leaderboard = sorted.slice(0, 10).map((record, index) => {
-      // Create a friendly anonymous identifier like EcoExplorer#123 or Guardian#abc
       const hash = crypto.createHash('md5').update(record.sessionId).digest('hex').substring(0, 4);
       return {
         rank: index + 1,
@@ -206,7 +219,7 @@ app.get('/api/leaderboard', (req, res) => {
       };
     });
 
-    const globalMitigated = calculateGlobalMitigation(records);
+    const globalMitigated = calculateGlobalMitigation(recordsCache);
 
     return res.status(200).json({
       success: true,
@@ -227,7 +240,23 @@ app.get('*', (req, res) => {
   res.sendFile(path.join(__dirname, 'public', 'index.html'));
 });
 
-// Start server
-app.listen(PORT, () => {
-  console.log(`TerraPrint Backend running on port ${PORT}`);
-});
+// Graceful Shutdown Handler
+function handleGracefulShutdown(signal) {
+  console.log(`Received signal ${signal}. Starting graceful shutdown...`);
+  clearInterval(flushInterval);
+  flushCacheToDisk();
+  process.exit(0);
+}
+
+process.on('SIGINT', () => handleGracefulShutdown('SIGINT'));
+process.on('SIGTERM', () => handleGracefulShutdown('SIGTERM'));
+
+// Start server listening if run directly
+if (require.main === module) {
+  app.listen(PORT, () => {
+    console.log(`TerraPrint Backend running on port ${PORT}`);
+  });
+}
+
+// Export app instance for native automated testing suite
+module.exports = app;

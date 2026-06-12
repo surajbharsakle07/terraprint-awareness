@@ -335,6 +335,11 @@ let particlesGeometry, particlesMaterial, particlesMesh;
 let meshGroup, solidMesh, wireMesh;
 const originalWirePositions = [];
 
+// FPS Limit Throttling variables
+const fpsLimit = 35;
+const interval = 1000 / fpsLimit;
+let lastUpdateTime = 0;
+
 // Parallax tracking variables
 let targetRotX = 0, targetRotY = 0;
 let rotX = 0, rotY = 0;
@@ -465,81 +470,92 @@ function handleWindowResize() {
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 }
 
+
 /**
- * Three.js rendering animation loop
+ * Three.js rendering animation loop with 35 FPS throttling cap
+ * @param {number} timestamp - RequestAnimationFrame DOMHighResTimeStamp
  */
-function animate() {
+function animate(timestamp) {
   requestAnimationFrame(animate);
 
-  const time = clock.getElapsedTime();
-  const currentParams = STATE_STYLES[state.climateState];
+  if (!lastUpdateTime) lastUpdateTime = timestamp;
+  const elapsed = timestamp - lastUpdateTime;
 
-  // Rotate meshes slowly
-  meshGroup.rotation.y += 0.005;
+  if (elapsed >= interval) {
+    const time = clock.getElapsedTime();
+    const currentParams = STATE_STYLES[state.climateState];
 
-  // Apply Simplex Noise Vertex Displacement to wireMesh
-  const posAttr = wireMesh.geometry.attributes.position;
-  const amp = currentParams.amplitude;
-  const freq = currentParams.frequency;
-  const speed = currentParams.speed;
+    // Rotate meshes slowly
+    meshGroup.rotation.y += 0.005;
 
-  for (let i = 0; i < posAttr.count; i++) {
-    const orig = originalWirePositions[i];
-    // Project outwards using normal vector
-    const normal = orig.clone().normalize();
-    const n = simplex.noise3D(
-      orig.x * freq + time * speed,
-      orig.y * freq + time * speed,
-      orig.z * freq + time * speed
-    );
-    const displacement = n * amp;
-    
-    // Scale mesh base radius gently based on state
-    const baseRadius = state.climateState === 'healthy' ? 2.0 : (state.climateState === 'warning' ? 2.2 : 2.4);
-    
-    const newPos = normal.multiplyScalar(baseRadius + displacement);
-    posAttr.setXYZ(i, newPos.x, newPos.y, newPos.z);
-  }
-  posAttr.needsUpdate = true;
-  wireMesh.geometry.computeVertexNormals();
+    // Apply Simplex Noise Vertex Displacement to wireMesh
+    const posAttr = wireMesh.geometry.attributes.position;
+    const amp = currentParams.amplitude;
+    const freq = currentParams.frequency;
+    const speed = currentParams.speed;
 
-  // Organic pulsing mesh scale
-  const pulseFactor = 1.0 + Math.sin(time * 2) * 0.03;
-  meshGroup.scale.set(pulseFactor, pulseFactor, pulseFactor);
-
-  // Floating particles drift upwards
-  const positions = particlesGeometry.attributes.position.array;
-  const len = positions.length;
-  const pSpeed = currentParams.particleSpeed;
-
-  for (let i = 1; i < len; i += 3) {
-    positions[i] += pSpeed; // increment Y coordinate
-    // Reset if it goes out of upper boundary
-    if (positions[i] > 10) {
-      positions[i] = -10;
-      positions[i - 1] = (Math.random() - 0.5) * 16; // randomize X
-      positions[i + 1] = (Math.random() - 0.5) * 10; // randomize Z
+    for (let i = 0; i < posAttr.count; i++) {
+      const orig = originalWirePositions[i];
+      // Project outwards using normal vector
+      const normal = orig.clone().normalize();
+      const n = simplex.noise3D(
+        orig.x * freq + time * speed,
+        orig.y * freq + time * speed,
+        orig.z * freq + time * speed
+      );
+      const displacement = n * amp;
+      
+      // Scale mesh base radius gently based on state
+      const baseRadius = state.climateState === 'healthy' ? 2.0 : (state.climateState === 'warning' ? 2.2 : 2.4);
+      
+      const newPos = normal.multiplyScalar(baseRadius + displacement);
+      posAttr.setXYZ(i, newPos.x, newPos.y, newPos.z);
     }
+    posAttr.needsUpdate = true;
+    wireMesh.geometry.computeVertexNormals();
+
+    // Organic pulsing mesh scale
+    const pulseFactor = 1.0 + Math.sin(time * 2) * 0.03;
+    meshGroup.scale.set(pulseFactor, pulseFactor, pulseFactor);
+
+    // Floating particles drift upwards
+    const positions = particlesGeometry.attributes.position.array;
+    const len = positions.length;
+    const pSpeed = currentParams.particleSpeed;
+
+    for (let i = 1; i < len; i += 3) {
+      positions[i] += pSpeed; // increment Y coordinate
+      // Reset if it goes out of upper boundary
+      if (positions[i] > 10) {
+        positions[i] = -10;
+        positions[i - 1] = (Math.random() - 0.5) * 16; // randomize X
+        positions[i + 1] = (Math.random() - 0.5) * 10; // randomize Z
+      }
+    }
+    particlesGeometry.attributes.position.needsUpdate = true;
+
+    // Smoothly damp (lerp) parallax drift parameters
+    rotX += (targetRotX - rotX) * 0.05;
+    rotY += (targetRotY - rotY) * 0.05;
+    posX += (targetPosX - posX) * 0.05;
+    posY += (targetPosY - posY) * 0.05;
+
+    // Apply parallax displacement away from cursor location
+    meshGroup.position.x = -posX * 1.2;
+    meshGroup.position.y = -posY * 1.2;
+    meshGroup.rotation.x = -rotX;
+    meshGroup.rotation.y = meshGroup.rotation.y + (targetRotY * 0.005); // combine spinning and drift
+
+    particlesMesh.position.x = -posX * 0.6;
+    particlesMesh.position.y = -posY * 0.6;
+
+    renderer.render(scene, camera);
+
+    // Adjust lastUpdateTime accounting for fractional frames
+    lastUpdateTime = timestamp - (elapsed % interval);
   }
-  particlesGeometry.attributes.position.needsUpdate = true;
-
-  // Smoothly damp (lerp) parallax drift parameters
-  rotX += (targetRotX - rotX) * 0.05;
-  rotY += (targetRotY - rotY) * 0.05;
-  posX += (targetPosX - posX) * 0.05;
-  posY += (targetPosY - posY) * 0.05;
-
-  // Apply parallax displacement away from cursor location
-  meshGroup.position.x = -posX * 1.2;
-  meshGroup.position.y = -posY * 1.2;
-  meshGroup.rotation.x = -rotX;
-  meshGroup.rotation.y = meshGroup.rotation.y + (targetRotY * 0.005); // combine spinning and drift
-
-  particlesMesh.position.x = -posX * 0.6;
-  particlesMesh.position.y = -posY * 0.6;
-
-  renderer.render(scene, camera);
 }
+
 
 /**
  * Updates Three.js parameters instantly when carbon score changes state
@@ -733,6 +749,36 @@ function updateState() {
   // Update grade & gamification progress
   updateRatingGrade();
   updateGamification();
+  updateTerraAssistant();
+}
+
+/**
+ * Rules-based AI assistant engine that audits slider metrics in real-time
+ * and pushes context-aware lifestyle intervention recommendations.
+ */
+function updateTerraAssistant() {
+  const terraText = document.getElementById('terra-message');
+  if (!terraText) return;
+
+  let recommendation = '';
+
+  if (state.commute > 300) {
+    recommendation = `I noticed your transit footprint is high (${state.commute} kg CO₂). Swapping 2 driving days for public transit will reduce your score by 14% and save $45/mo.`;
+  } else if (state.diet > 180) {
+    recommendation = `Your diet emissions are elevated (${state.diet} kg CO₂). Substituting red meat with plant-based options even 3 days a week will lower your footprint by 35%.`;
+  } else if (state.utilities > 250) {
+    recommendation = `Your utility consumption is at ${state.utilities} kg CO₂. Installing a smart thermostat and replacing incandescent bulbs with LEDs will cut heating/cooling waste by 25% and save $30/mo.`;
+  } else {
+    recommendation = `Hello! I am Terra. Your metrics are looking excellent! Keep minimizing single-passenger car travel and animal product intake to preserve our living canopy.`;
+  }
+
+  if (terraText.textContent !== recommendation) {
+    terraText.style.opacity = '0';
+    setTimeout(() => {
+      terraText.textContent = recommendation;
+      terraText.style.opacity = '1';
+    }, 150);
+  }
 }
 
 /**
@@ -1053,4 +1099,15 @@ document.addEventListener('DOMContentLoaded', () => {
   updateState();
   updateNudges();
   fetchLeaderboard();
+
+  // Terra Assistant Minimize Toggle
+  const terraWidget = document.getElementById('terra-assistant');
+  const btnToggleTerra = document.getElementById('btn-toggle-terra');
+  if (terraWidget && btnToggleTerra) {
+    btnToggleTerra.addEventListener('click', () => {
+      const isMinimized = terraWidget.classList.toggle('minimized');
+      btnToggleTerra.innerHTML = isMinimized ? '&plus;' : '&minus;';
+      btnToggleTerra.setAttribute('aria-label', isMinimized ? 'Expand AI Assistant' : 'Minimize AI Assistant');
+    });
+  }
 });

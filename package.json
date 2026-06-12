@@ -4,8 +4,8 @@
   "description": "TerraPrint - Carbon Footprint Awareness Platform",
   "main": "server.js",
   "scripts": {
-    "start": "node server.js",
-    "dev": "node server.js"
+    "test": "node --test test/server.test.js",
+    "start": "node server.js"
   },
   "dependencies": {
     "express": "^4.19.2"

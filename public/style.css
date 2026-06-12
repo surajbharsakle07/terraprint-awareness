@@ -1114,3 +1114,104 @@ select option {
     scroll-behavior: auto;
   }
 }
+
+/* FLOATING AI ASSISTANT WIDGET */
+.terra-assistant-widget {
+  position: fixed;
+  bottom: 30px;
+  right: 30px;
+  width: 340px;
+  z-index: 1000;
+  padding: 0;
+  overflow: hidden;
+  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5), 0 0 15px var(--state-glow);
+  transition: width 0.4s cubic-bezier(0.25, 1, 0.5, 1), transform 0.3s ease, box-shadow 0.5s ease, border-color 0.5s ease;
+  border-color: rgba(var(--state-color-rgb), 0.2);
+}
+
+.terra-assistant-widget.minimized {
+  width: 240px;
+}
+
+.terra-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 16px;
+  background: rgba(3, 7, 18, 0.4);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.terra-logo {
+  display: flex;
+  align-items: center;
+}
+
+.terra-logo svg {
+  filter: drop-shadow(0 0 4px var(--state-glow));
+  transition: color 0.5s ease, filter 0.5s ease;
+}
+
+.terra-title {
+  font-family: var(--font-headers);
+  font-weight: 600;
+  font-size: 0.85rem;
+  color: var(--text-primary);
+  flex: 1;
+  letter-spacing: 0.5px;
+}
+
+.terra-toggle-btn {
+  background: transparent;
+  border: none;
+  color: var(--text-muted);
+  font-size: 1.2rem;
+  cursor: pointer;
+  width: 24px;
+  height: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: color 0.2s;
+  border-radius: 4px;
+}
+
+.terra-toggle-btn:hover {
+  color: var(--text-primary);
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.terra-body {
+  padding: 16px;
+  transition: max-height 0.4s ease;
+  max-height: 200px;
+}
+
+.terra-assistant-widget.minimized .terra-body {
+  max-height: 0;
+  padding: 0;
+  border: none;
+  display: none;
+}
+
+.terra-text {
+  font-size: 0.82rem;
+  line-height: 1.45;
+  color: var(--text-secondary);
+  animation: fade-in-text 0.5s ease forwards;
+}
+
+@keyframes fade-in-text {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@media (max-width: 768px) {
+  .terra-assistant-widget {
+    bottom: 20px;
+    right: 20px;
+    width: calc(100% - 40px);
+    max-width: 340px;
+  }
+}
+
