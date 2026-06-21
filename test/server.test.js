@@ -119,6 +119,28 @@ test('API Endpoint Tests Group', async (t) => {
     assert.strictEqual(response.data.error, 'Bad Request');
   });
 
+  await t.test('POST /api/save-profile rejects malicious prototype-pollution payload with strict 400', async () => {
+    const payload = {
+      sessionId: 'attacker-session',
+      breakdown: {
+        diet: 100,
+        commute: 50,
+        utilities: 25,
+        __proto__: { polluted: true }
+      },
+      totalScore: 520,
+      ecoLevel: 'Eco Warrior',
+      badges: ['solar-vanguard'],
+      constructor: { prototype: { polluted: true } }
+    };
+
+    const response = await makeTestRequest('POST', '/api/save-profile', payload);
+
+    assert.strictEqual(response.status, 400);
+    assert.strictEqual(response.data.error, 'Bad Request');
+  });
+
+
   await t.test('GET /api/load-profile/:sessionId returns 404 for an unregistered token', async () => {
     const dummyId = '00000000-0000-0000-0000-000000000000';
     const response = await makeTestRequest('GET', `/api/load-profile/${dummyId}`);

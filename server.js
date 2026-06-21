@@ -14,13 +14,42 @@ const app = express();
 const PORT = process.env.PORT || 3000;
 const RECORDS_FILE = path.join(__dirname, 'data', 'records.json');
 
+const CSP_VALUE = "default-src 'self'; " +
+  "script-src 'self' https://cdnjs.cloudflare.com https://www.gstatic.com https://www.googleapis.com https://accounts.google.com https://www.google.com https://www.google-analytics.com https://www.googletagmanager.com https://www.gstatic.com/charts/ 'unsafe-inline'; " +
+  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; " +
+  "font-src 'self' https://fonts.gstatic.com; " +
+  "img-src 'self' data: https:; " +
+  "connect-src 'self'; " +
+  "frame-src 'none'; " +
+  "object-src 'none'; " +
+  "base-uri 'self'; " +
+  "form-action 'self'; " +
+  "frame-ancestors 'none';";
+
+const FORBIDDEN_POLLUTION_KEYS = new Set(['__proto__', 'prototype', 'constructor']);
+
+
 // In-Memory Cache and Status Flags
 let recordsCache = [];
 let isDirty = false;
 
 // Middleware
-app.use(express.json());
+app.use(express.json({
+  strict: true,
+  // If request body is invalid JSON, we want it to be handled uniformly
+}));
+
+app.use((req, res, next) => {
+  res.setHeader('Content-Security-Policy', CSP_VALUE);
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Referrer-Policy', 'no-referrer');
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  next();
+});
+
 app.use(express.static(path.join(__dirname, 'public')));
+
 
 // Simple CORS configuration
 app.use((req, res, next) => {
@@ -37,18 +66,17 @@ app.use((req, res, next) => {
 function readRecordsFromDisk() {
   try {
     if (!fs.existsSync(RECORDS_FILE)) {
-      // Ensure directory exists
       fs.mkdirSync(path.dirname(RECORDS_FILE), { recursive: true });
       fs.writeFileSync(RECORDS_FILE, '[]');
       return [];
     }
     const data = fs.readFileSync(RECORDS_FILE, 'utf8');
     return JSON.parse(data || '[]');
-  } catch (error) {
-    console.error('Error reading records file:', error);
+  } catch {
     return [];
   }
 }
+
 
 /**
  * Helper function to write records safely to JSON file database
@@ -60,24 +88,43 @@ function writeRecordsToDisk(records) {
     fs.mkdirSync(path.dirname(RECORDS_FILE), { recursive: true });
     fs.writeFileSync(RECORDS_FILE, JSON.stringify(records, null, 2), 'utf8');
     return true;
-  } catch (error) {
-    console.error('Error writing records file to disk:', error);
+  } catch {
     return false;
   }
 }
+
 
 /**
  * Periodically or on shutdown, flushes the in-memory cache back to records.json
  */
 function flushCacheToDisk() {
-  if (isDirty) {
-    console.log('Flushing in-memory records cache to disk...');
-    if (writeRecordsToDisk(recordsCache)) {
-      isDirty = false;
-      console.log('Cache successfully flushed.');
-    }
+  if (!isDirty) return;
+  if (writeRecordsToDisk(recordsCache)) {
+    isDirty = false;
   }
 }
+
+/**
+ * Recursively removes prototype pollution keys from an input object.
+ * Creates a safe clone to avoid mutating request payload references.
+ * @param {any} value
+ * @returns {any}
+ */
+function stripPrototypePollution(value) {
+  if (Array.isArray(value)) {
+    return value.map(stripPrototypePollution);
+  }
+  if (value && typeof value === 'object') {
+    const out = {};
+    for (const [k, v] of Object.entries(value)) {
+      if (FORBIDDEN_POLLUTION_KEYS.has(k)) continue;
+      out[k] = stripPrototypePollution(v);
+    }
+    return out;
+  }
+  return value;
+}
+
 
 // Initialize In-Memory Cache on Server Startup
 recordsCache = readRecordsFromDisk();
@@ -103,11 +150,31 @@ function calculateGlobalMitigation(records) {
  * @api {post} /api/save-profile Save or Update User Profile
  * @apiDescription Saves a snapshot of user profile data in memory.
  */
-app.post('/api/save-profile', (req, res) => {
+app.post('/api/save-profile', (req, res, next) => {
   try {
-    const { sessionId, breakdown, totalScore, ecoLevel, badges } = req.body;
+    const safeBody = stripPrototypePollution(req.body);
 
-    // Validation
+    // If forbidden keys were present, treat as a bad request to harden further.
+    const raw = req.body;
+    const hasForbidden = (obj) => {
+      if (Array.isArray(obj)) return obj.some(hasForbidden);
+      if (!obj || typeof obj !== 'object') return false;
+      for (const key of Object.keys(obj)) {
+        if (FORBIDDEN_POLLUTION_KEYS.has(key)) return true;
+      }
+      return Object.values(obj).some(hasForbidden);
+    };
+
+    if (hasForbidden(raw)) {
+      return res.status(400).json({
+        error: 'Bad Request',
+        message: 'Invalid data payload.'
+      });
+    }
+
+    const { sessionId, breakdown, totalScore, ecoLevel, badges } = safeBody;
+
+
     if (!breakdown || typeof totalScore !== 'number' || !ecoLevel || !Array.isArray(badges)) {
       return res.status(400).json({
         error: 'Bad Request',
@@ -115,8 +182,9 @@ app.post('/api/save-profile', (req, res) => {
       });
     }
 
-    const activeSessionId = sessionId || crypto.randomUUID();
+    const activeSessionId = typeof sessionId === 'string' && sessionId ? sessionId : crypto.randomUUID();
     const timestamp = new Date().toISOString();
+
     const newRecord = {
       sessionId: activeSessionId,
       breakdown: {
@@ -125,20 +193,15 @@ app.post('/api/save-profile', (req, res) => {
         utilities: Number(breakdown.utilities) || 0
       },
       totalScore: Number(totalScore),
-      ecoLevel,
-      badges,
+      ecoLevel: String(ecoLevel),
+      badges: badges.map(b => String(b)),
       timestamp
     };
 
-    // Find and update existing profile in cache, or create new
     const existingIndex = recordsCache.findIndex(r => r.sessionId === activeSessionId);
-    if (existingIndex !== -1) {
-      recordsCache[existingIndex] = newRecord;
-    } else {
-      recordsCache.push(newRecord);
-    }
+    if (existingIndex !== -1) recordsCache[existingIndex] = newRecord;
+    else recordsCache.push(newRecord);
 
-    // Mark cache as dirty for interval batch write
     isDirty = true;
 
     const globalMitigated = calculateGlobalMitigation(recordsCache);
@@ -149,20 +212,17 @@ app.post('/api/save-profile', (req, res) => {
       profile: newRecord,
       globalMitigated
     });
-  } catch (error) {
-    console.error('Error in save-profile route:', error);
-    return res.status(500).json({
-      error: 'Internal Server Error',
-      message: error.message
-    });
+  } catch (err) {
+    return next(err);
   }
 });
+
 
 /**
  * @api {get} /api/load-profile/:sessionId Load Specific User Profile
  * @apiDescription Retrieves user profile by session ID from memory cache.
  */
-app.get('/api/load-profile/:sessionId', (req, res) => {
+app.get('/api/load-profile/:sessionId', (req, res, next) => {
   try {
     const sessionId = req.params.sessionId;
     if (!sessionId) {
@@ -188,25 +248,20 @@ app.get('/api/load-profile/:sessionId', (req, res) => {
       profile,
       globalMitigated
     });
-  } catch (error) {
-    console.error('Error in load-profile route:', error);
-    return res.status(500).json({
-      error: 'Internal Server Error',
-      message: error.message
-    });
+  } catch (err) {
+    return next(err);
   }
 });
+
 
 /**
  * @api {get} /api/leaderboard Fetch Anonymized Top 10 Leaderboard
  * @apiDescription Fetches the top 10 profiles from cache.
  */
-app.get('/api/leaderboard', (req, res) => {
+app.get('/api/leaderboard', (req, res, next) => {
   try {
-    // Sort by lowest totalScore
     const sorted = [...recordsCache].sort((a, b) => a.totalScore - b.totalScore);
 
-    // Take top 10 and anonymize
     const leaderboard = sorted.slice(0, 10).map((record, index) => {
       const hash = crypto.createHash('md5').update(record.sessionId).digest('hex').substring(0, 4);
       return {
@@ -226,23 +281,37 @@ app.get('/api/leaderboard', (req, res) => {
       leaderboard,
       globalMitigated
     });
-  } catch (error) {
-    console.error('Error in leaderboard route:', error);
-    return res.status(500).json({
-      error: 'Internal Server Error',
-      message: error.message
-    });
+  } catch (err) {
+    return next(err);
   }
 });
+
 
 // Fallback for SPA Routing: Serve index.html for all other routes
 app.get('*', (req, res) => {
   res.sendFile(path.join(__dirname, 'public', 'index.html'));
 });
 
+// Centralized error handler (must come last)
+app.use((err, req, res, next) => {
+  const status = Number.isInteger(err.status) ? err.status : 500;
+  const isBadRequest = status === 400;
+
+  if (isBadRequest) {
+    return res.status(400).json({
+      error: 'Bad Request',
+      message: 'Invalid data payload.'
+    });
+  }
+
+  return res.status(500).json({
+    error: 'Internal Server Error',
+    message: isBadRequest ? 'Invalid data payload.' : 'Unexpected server error.'
+  });
+});
+
 // Graceful Shutdown Handler
 function handleGracefulShutdown(signal) {
-  console.log(`Received signal ${signal}. Starting graceful shutdown...`);
   clearInterval(flushInterval);
   flushCacheToDisk();
   process.exit(0);
@@ -251,12 +320,11 @@ function handleGracefulShutdown(signal) {
 process.on('SIGINT', () => handleGracefulShutdown('SIGINT'));
 process.on('SIGTERM', () => handleGracefulShutdown('SIGTERM'));
 
-// Start server listening if run directly
 if (require.main === module) {
   app.listen(PORT, () => {
     console.log(`TerraPrint Backend running on port ${PORT}`);
   });
 }
 
-// Export app instance for native automated testing suite
 module.exports = app;
+

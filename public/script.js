@@ -681,25 +681,43 @@ function updateNudges() {
     { type: 'Household Habit', info: NUDGE_CHOICES.utility[utilityVal] }
   ];
 
-  container.innerHTML = ''; // Clear previous
+  while (container.firstChild) container.removeChild(container.firstChild);
 
   dataNodes.forEach(node => {
     const card = document.createElement('div');
     card.className = 'nudge-card pulse-update';
-    
+
     const isIdeal = node.info.co2 === 0 || (node.type === 'Meal Selection' && node.info.co2 <= 0.6) || (node.type === 'Household Habit' && node.info.co2 <= 0.2);
 
-    card.innerHTML = `
-      <span class="nudge-category">${node.type}</span>
-      <p class="nudge-text">${node.info.nudge}</p>
-      <div class="nudge-ideal">
-        <span class="ideal-tag">${isIdeal ? 'Optimal Option' : 'Ideal Alternative'}</span>
-        <span>${isIdeal ? 'Keep it up!' : node.info.alternative}</span>
-      </div>
-    `;
+    const cat = document.createElement('span');
+    cat.className = 'nudge-category';
+    cat.textContent = node.type;
+
+    const p = document.createElement('p');
+    p.className = 'nudge-text';
+    p.textContent = sanitize(node.info.nudge);
+
+    const idealWrap = document.createElement('div');
+    idealWrap.className = 'nudge-ideal';
+
+    const idealTag = document.createElement('span');
+    idealTag.className = 'ideal-tag';
+    idealTag.textContent = isIdeal ? 'Optimal Option' : 'Ideal Alternative';
+
+    const idealText = document.createElement('span');
+    idealText.textContent = isIdeal ? 'Keep it up!' : sanitize(node.info.alternative);
+
+    idealWrap.appendChild(idealTag);
+    idealWrap.appendChild(idealText);
+
+    card.appendChild(cat);
+    card.appendChild(p);
+    card.appendChild(idealWrap);
+
     container.appendChild(card);
   });
 }
+
 
 // --- STATE MANAGEMENT & CALCULATIONS ---
 /**
@@ -772,14 +790,17 @@ function updateTerraAssistant() {
     recommendation = `Hello! I am Terra. Your metrics are looking excellent! Keep minimizing single-passenger car travel and animal product intake to preserve our living canopy.`;
   }
 
-  if (terraText.textContent !== recommendation) {
+  const safeRecommendation = sanitize(recommendation);
+
+  if (terraText.textContent !== safeRecommendation) {
     terraText.style.opacity = '0';
     setTimeout(() => {
-      terraText.textContent = recommendation;
+      terraText.textContent = safeRecommendation;
       terraText.style.opacity = '1';
     }, 150);
   }
 }
+
 
 /**
  * Calculates letter grade rating based on aggregate footprint score
@@ -906,14 +927,14 @@ async function fetchLeaderboard() {
       `;
       tbody.appendChild(row);
     });
-  } catch (error) {
-    console.error('Error fetching leaderboard:', error);
+  } catch {
     const tbody = document.getElementById('leaderboard-body');
     if (tbody) {
       tbody.innerHTML = '<tr><td colspan="5" class="table-loading" style="color:#ef4444;">Could not pull leaderboard data.</td></tr>';
     }
   }
 }
+
 
 /**
  * Serializes current profile state and persists to database JSON storage
@@ -961,12 +982,12 @@ async function saveProfile() {
     
     // Refresh database details
     fetchLeaderboard();
-  } catch (error) {
-    console.error('Save error:', error);
+  } catch {
     msgEl.className = 'status-message error';
     msgEl.textContent = 'Failed to persist profile data to cloud.';
   }
 }
+
 
 /**
  * Load historic user profile from server database using sessionId token
@@ -1021,12 +1042,12 @@ async function loadProfile() {
 
     // Refresh leaderboard
     fetchLeaderboard();
-  } catch (error) {
-    console.error('Load error:', error);
+  } catch {
     msgEl.className = 'status-message error';
     msgEl.textContent = 'System error occurred while retrieving profile.';
   }
 }
+
 
 /**
  * Copy session token UUID to clipboard
@@ -1043,10 +1064,9 @@ function copySessionToken() {
         msgEl.textContent = '';
       }
     }, 2500);
-  }).catch(err => {
-    console.error('Clipboard copy failed:', err);
-  });
+  }).catch(() => {});
 }
+
 
 // --- DOM READY EVENTS BINDING ---
 document.addEventListener('DOMContentLoaded', () => {
